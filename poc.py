@@ -9,11 +9,15 @@ without authentication. Use only on accounts you own or have explicit
 permission to test.
 """
 
-import requests
 import json
-from bs4 import BeautifulSoup
-from urllib.parse import unquote
 import time
+from urllib.parse import unquote
+
+import requests
+from bs4 import BeautifulSoup
+
+
+REQUEST_TIMEOUT_SECONDS = 20
 
 
 def fetch_instagram_profile(username):
@@ -24,7 +28,7 @@ def fetch_instagram_profile(username):
         username: Instagram username to fetch
 
     Returns:
-        Response object containing the HTML page
+        Response object containing the HTML page, or None on failure.
     """
     headers = {
         'accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7',
@@ -50,13 +54,17 @@ def fetch_instagram_profile(username):
     url = f'https://www.instagram.com/{username}/'
 
     print(f"[*] Fetching profile: {username}")
-    response = requests.get(url, headers=headers)
+    try:
+        response = requests.get(url, headers=headers, timeout=REQUEST_TIMEOUT_SECONDS)
+    except requests.RequestException as error:
+        print(f"[-] Request failed: {error}")
+        return None
 
     if response.status_code != 200:
         print(f"[-] Error: Received status code {response.status_code}")
         return None
 
-    print(f"[+] Successfully fetched profile page")
+    print("[+] Successfully fetched profile page")
     return response
 
 
@@ -88,8 +96,8 @@ def extract_timeline_data(html_content):
             try:
                 data = json.loads(script_content)
                 return data
-            except json.JSONDecodeError as e:
-                print(f"[-] JSON parsing error: {e}")
+            except json.JSONDecodeError as error:
+                print(f"[-] JSON parsing error: {error}")
                 continue
 
     print("[-] Timeline data not found in any script tag")
@@ -108,7 +116,7 @@ def decode_url(escaped_url):
     """
     try:
         decoded = escaped_url.encode('utf-8').decode('unicode_escape')
-    except:
+    except UnicodeDecodeError:
         decoded = escaped_url
 
     decoded = unquote(decoded)
@@ -172,24 +180,24 @@ def save_urls_to_file(image_urls, filename='extracted_urls.txt'):
             urls_by_post[post_id] = []
         urls_by_post[post_id].append((resolution, url))
 
-    with open(filename, 'w', encoding='utf-8') as f:
-        f.write("Instagram Private Post URLs - POC Evidence\n")
-        f.write("=" * 80 + "\n\n")
-        f.write(f"Total Posts: {len(urls_by_post)}\n")
-        f.write(f"Total Image URLs: {len(image_urls)}\n\n")
-        f.write("=" * 80 + "\n\n")
+    with open(filename, 'w', encoding='utf-8') as file_handle:
+        file_handle.write("Instagram Private Post URLs - POC Evidence\n")
+        file_handle.write("=" * 80 + "\n\n")
+        file_handle.write(f"Total Posts: {len(urls_by_post)}\n")
+        file_handle.write(f"Total Image URLs: {len(image_urls)}\n\n")
+        file_handle.write("=" * 80 + "\n\n")
 
         for post_id, resolutions in urls_by_post.items():
-            f.write(f"POST ID: {post_id}\n")
-            f.write(f"Number of images: {len(resolutions)}\n")
-            f.write("-" * 80 + "\n")
+            file_handle.write(f"POST ID: {post_id}\n")
+            file_handle.write(f"Number of images: {len(resolutions)}\n")
+            file_handle.write("-" * 80 + "\n")
 
-            for i, (resolution, url) in enumerate(resolutions, 1):
-                f.write(f"\n  Image {i}:\n")
-                f.write(f"  Resolution: {resolution}\n")
-                f.write(f"  URL: {url}\n")
+            for index, (resolution, url) in enumerate(resolutions, 1):
+                file_handle.write(f"\n  Image {index}:\n")
+                file_handle.write(f"  Resolution: {resolution}\n")
+                file_handle.write(f"  URL: {url}\n")
 
-            f.write("\n" + "=" * 80 + "\n\n")
+            file_handle.write("\n" + "=" * 80 + "\n\n")
 
     print(f"[+] Saved {len(image_urls)} URLs from {len(urls_by_post)} posts to {filename}")
 
@@ -241,21 +249,21 @@ def main():
         print("[-] No image URLs found")
         return
 
-    urls_list = sorted(list(image_urls), key=lambda x: (x[0], x[1]))
+    urls_list = sorted(list(image_urls), key=lambda item: (item[0], item[1]))
 
     posts_count = len(set(url[0] for url in urls_list))
 
     print()
     print("=" * 80)
-    print(f"VULNERABILITY CONFIRMED")
+    print("VULNERABILITY CONFIRMED")
     print(f"Extracted {len(urls_list)} private image URLs from {posts_count} posts")
     print("=" * 80)
     print()
 
     print("Sample URLs (first 5):")
     print()
-    for i, (post_id, resolution, url) in enumerate(urls_list[:5], 1):
-        print(f"{i}. Post ID: {post_id}")
+    for index, (post_id, resolution, url) in enumerate(urls_list[:5], 1):
+        print(f"{index}. Post ID: {post_id}")
         print(f"   Resolution: {resolution}")
         print(f"   URL: {url[:100]}...")
         print()
